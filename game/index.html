@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberwild — Survive the Night</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #10160e; }
+  body { font-family: Verdana, Geneva, sans-serif; color: #f2ead8; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* --- top bar ----------------------------------------------------------- */
+  #topbar {
+    position: fixed; top: 0; left: 0; right: 0; height: 56px;
+    display: flex; align-items: center; gap: 18px; padding: 0 16px;
+    background: linear-gradient(rgba(10,14,8,0.85), rgba(10,14,8,0.55) 80%, transparent);
+    pointer-events: none; z-index: 5;
+  }
+  #day-label { font-size: 22px; font-weight: bold; color: #ffd76a; text-shadow: 0 2px 4px #000; }
+  #clock-label { font-size: 20px; color: #fff; text-shadow: 0 2px 4px #000; }
+  #vitals { display: flex; gap: 14px; margin-left: 8px; }
+  .vital { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: bold; text-shadow: 0 1px 3px #000; }
+  .vital .track { width: 130px; height: 13px; background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.35); border-radius: 7px; overflow: hidden; }
+  .vital .fill { height: 100%; transition: width 0.2s; }
+  #bar-health { background: #e05252; }
+  #bar-hunger { background: #f2a541; }
+  #bar-stamina { background: #58b368; }
+  #score-line { margin-left: auto; font-size: 14px; color: #ffe9b0; text-shadow: 0 1px 3px #000; }
+  #mute-btn {
+    pointer-events: auto; background: rgba(0,0,0,0.55); color: #f2ead8;
+    border: 1px solid rgba(255,255,255,0.35); border-radius: 6px;
+    font-size: 13px; padding: 5px 9px; cursor: pointer;
+  }
+
+  /* --- inventory --------------------------------------------------------- */
+  #inv-grid {
+    position: fixed; left: 14px; bottom: 54px; z-index: 5;
+    display: grid; grid-template-columns: repeat(2, 128px); gap: 6px;
+  }
+  .inv-cell {
+    background: rgba(10,14,8,0.72); border: 1px solid rgba(255,215,106,0.45);
+    border-radius: 6px; padding: 5px 8px; font-size: 13px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .inv-cell.empty { opacity: 0.55; }
+  .inv-cell .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+  .inv-cell b { margin-left: auto; font-size: 15px; color: #ffd76a; }
+
+  /* --- message log ------------------------------------------------------- */
+  #log {
+    position: fixed; right: 14px; bottom: 12px; z-index: 5; width: 300px;
+    list-style: none; margin: 0; padding: 0; font-size: 13px;
+    text-shadow: 0 1px 3px #000;
+  }
+  #log li {
+    background: rgba(10,14,8,0.62); border-left: 3px solid #ffd76a;
+    border-radius: 4px; padding: 5px 8px; margin-bottom: 5px;
+  }
+
+  /* --- hint bar ---------------------------------------------------------- */
+  #hint {
+    position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 5;
+    background: rgba(10,14,8,0.72); border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 6px; padding: 7px 14px; font-size: 13px; display: none;
+    white-space: nowrap;
+  }
+  #hint b { color: #ffd76a; }
+
+  /* --- crafting panel ---------------------------------------------------- */
+  #craft-panel {
+    position: fixed; right: 14px; top: 50%; transform: translateY(-50%); z-index: 6;
+    width: 320px; background: rgba(16,20,12,0.94); border: 2px solid #b07a3f;
+    border-radius: 10px; padding: 12px; display: none;
+  }
+  #craft-panel h2 { margin: 0 0 8px; font-size: 17px; color: #ffd76a; }
+  #craft-panel .sub { font-size: 12px; color: #cbbf9f; margin: 0 0 10px; }
+  .recipe { border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+  .recipe.locked { opacity: 0.55; }
+  .recipe b { font-size: 14px; }
+  .recipe .cost { float: right; font-size: 12px; color: #ffd76a; }
+  .recipe .gives { font-size: 12px; color: #d8cdb2; margin: 4px 0 7px; }
+  .recipe button {
+    width: 100%; padding: 6px; font-size: 13px; font-weight: bold; cursor: pointer;
+    background: #3e7a3a; color: #fff; border: none; border-radius: 6px;
+  }
+  .recipe button:disabled { background: #555; cursor: default; }
+
+  /* --- overlays ---------------------------------------------------------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 10; display: flex;
+    flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(8, 12, 6, 0.82); text-align: center; padding: 20px;
+  }
+  .overlay h1 { font-size: 52px; margin: 0; color: #ffd76a; text-shadow: 0 4px 18px rgba(255,157,46,0.5); letter-spacing: 2px; }
+  .overlay h2 { font-size: 19px; margin: 10px 0 4px; color: #ffe9b0; font-weight: normal; }
+  .overlay p { font-size: 14px; line-height: 1.7; color: #d8cdb2; max-width: 560px; }
+  .overlay .controls { font-size: 14px; line-height: 2; color: #fff; background: rgba(255,255,255,0.08); border-radius: 10px; padding: 12px 26px; margin: 14px 0; }
+  .overlay .controls b { color: #ffd76a; }
+  .big-btn {
+    font-size: 20px; font-weight: bold; padding: 13px 44px; cursor: pointer;
+    background: #e08a1e; color: #fff; border: 2px solid #ffd76a; border-radius: 10px;
+    box-shadow: 0 4px 18px rgba(224,138,30,0.45);
+  }
+  .big-btn:hover { background: #f09a2e; }
+  #over-screen { display: none; }
+  #over-stats { font-size: 17px; color: #fff; margin: 8px 0 18px; }
+  #over-stats b { color: #ffd76a; }
+  .foot { margin-top: 16px; font-size: 12px; color: #9a8f74; }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="800" aria-label="Emberwild: a survival game. Move with WASD, gather with E, swing with Space, craft with C."></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="topbar">
+  <span id="day-label">Day 1</span>
+  <span id="clock-label">☀ 10:24</span>
+  <div id="vitals">
+    <div class="vital">❤ Health <span class="track"><span class="fill" id="bar-health" style="width:100%"></span></span><span id="hp-text">100</span></div>
+    <div class="vital">🍖 Hunger <span class="track"><span class="fill" id="bar-hunger" style="width:100%"></span></span><span id="hu-text">100</span></div>
+    <div class="vital">⚡ Energy <span class="track"><span class="fill" id="bar-stamina" style="width:100%"></span></span><span id="st-text">100</span></div>
+  </div>
+  <span id="score-line">Score 0</span>
+  <button id="mute-btn">🔊 Sound on</button>
+</div>
+
+<div id="inv-grid"></div>
+<ul id="log"></ul>
+<div id="hint"><b>WASD</b> move · <b>Shift</b> run · <b>E</b> gather · <b>Space / Click</b> swing · <b>C</b> craft · <b>Q</b> eat · <b>F</b> sleep in tent · <b>M</b> mute</div>
+
+<div id="craft-panel">
+  <h2>🔨 Crafting Bench <span style="float:right;font-size:12px;color:#cbbf9f">press C to close</span></h2>
+  <p class="sub">Gather wood, stone, berries and fiber, then build what the night demands.</p>
+  <div id="craft-list"></div>
+</div>
+
+<div id="title-screen" class="overlay">
+  <h1>🔥 EMBERWILD</h1>
+  <h2>Survive the night. One clearing, one ranger, one fire.</h2>
+  <p>You wake in a wild clearing with nothing but a lantern. Gather wood, stone,
+  berries and fiber by day. Build a campfire, an axe, a tent. When the sun goes
+  down the wolves come out — and the cold bites anyone far from a flame.
+  How many dawns can you see?</p>
+  <div class="controls">
+    <b>WASD / Arrows</b> move &nbsp;·&nbsp; <b>Shift</b> sprint &nbsp;·&nbsp; <b>E</b> gather<br>
+    <b>Space / Click</b> swing axe &nbsp;·&nbsp; <b>C</b> crafting &nbsp;·&nbsp; <b>Q</b> eat &nbsp;·&nbsp; <b>F</b> sleep in tent
+  </div>
+  <button class="big-btn" id="start-btn">▶ Start Surviving</button>
+  <div class="foot">A complete survival game: day &amp; night · hunger &amp; health · gathering · crafting · wolves. Plays offline, no downloads.</div>
+</div>
+
+<div id="over-screen" class="overlay">
+  <h1>💀 THE WILD CLAIMS YOU</h1>
+  <h2 id="over-title">Night fell, and the fire went out.</h2>
+  <div id="over-stats"></div>
+  <button class="big-btn" id="restart-btn">↻ Try Again (R)</button>
+  <div class="foot">Tip: build a campfire before dusk, and never let hunger hit zero.</div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
